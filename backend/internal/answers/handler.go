@@ -30,8 +30,10 @@ func (h *Handler) RegisterRoutes(mux access.Router) {
 	mux.HandleFunc("PATCH /answers/{id}", h.UpdateAnswer)
 	mux.HandleFunc("POST /answers/{id}/regenerate", h.RegenerateAnswer)
 	mux.HandleFunc("POST /answers/{id}/approve", h.ApproveAnswer)
+	mux.HandleFunc("POST /answers/{id}/reuse", h.ReuseAnswer)
 	mux.HandleFunc("GET /workspaces/{workspaceID}/answers", h.ListAnswers)
 	mux.HandleFunc("GET /projects/{projectID}/answers", h.ListProjectAnswers)
+	mux.HandleFunc("GET /projects/{projectID}/answers/matches", h.ListMatches)
 	mux.HandleFunc("POST /projects/{projectID}/answers/fill", h.FillProject)
 	mux.HandleFunc("POST /projects/{projectID}/answers/extract", h.ExtractQuestions)
 	mux.HandleFunc("GET /projects/{projectID}/answers/export", h.ExportProject)
@@ -140,6 +142,48 @@ func (h *Handler) ApproveAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a, err := h.svc.ApproveAnswer(r.Context(), id, body.Override)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, a)
+}
+
+// ListMatches returns the approved answers that fit a project's open questions.
+func (h *Handler) ListMatches(w http.ResponseWriter, r *http.Request) {
+	projectID, err := uuid.Parse(r.PathValue("projectID"))
+	if err != nil {
+		http.Error(w, "invalid project id", http.StatusBadRequest)
+		return
+	}
+
+	matches, err := h.svc.ListMatches(r.Context(), projectID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, matches)
+}
+
+// ReuseAnswer copies an approved answer onto this question, for review.
+func (h *Handler) ReuseAnswer(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+
+	var body struct {
+		SourceAnswerID uuid.UUID `json:"source_answer_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+
+	a, err := h.svc.ReuseAnswer(r.Context(), id, body.SourceAnswerID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -273,7 +317,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, ErrInvalidInput):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, ErrChecksPending):
+	case errors.Is(err, ErrChecksPending), errors.Is(err, ErrNotReusable):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, ErrChecksFailed):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)

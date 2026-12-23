@@ -24,6 +24,7 @@ READS = [
     "/projects/{proj}",
     "/projects/{proj}/documents",
     "/projects/{proj}/answers",
+    "/projects/{proj}/answers/matches",
     "/projects/{proj}/conversations",
     "/documents/{doc}",
     "/documents/{doc}/download",
@@ -56,6 +57,14 @@ def test_cannot_create_in_other_users_workspace(victim, other_client):
     r = other_client.post("/projects", {"workspace_id": victim["ws"], "name": "intruder"})
     assert r.status == 404, r.text
     r = other_client.post("/answers", {"workspace_id": victim["ws"], "question": "Q?"})
+    assert r.status == 404, r.text
+
+
+def test_cannot_reuse_other_users_answer(victim, other_client):
+    ws = other_client.workspace()
+    proj = other_client.project(ws["id"])
+    mine = other_client.post("/answers", {"workspace_id": ws["id"], "project_id": proj["id"], "question": "Q?"}).json()
+    r = other_client.post(f"/answers/{mine['id']}/reuse", {"source_answer_id": victim["ans"]})
     assert r.status == 404, r.text
 
 

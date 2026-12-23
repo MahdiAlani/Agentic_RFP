@@ -21,6 +21,8 @@ var (
 	ErrChecksPending = errors.New("quality checks are still running; try again in a moment")
 	// ErrChecksFailed: a blocking quality check fails and nobody overrode it.
 	ErrChecksFailed = errors.New("quality checks failed")
+	// ErrNotReusable: the library answer can't be used for this question.
+	ErrNotReusable = errors.New("that answer can't be reused here: it is no longer approved, belongs to another project's files, or this question is still being drafted")
 )
 
 // Jobs is the work the service hands to the workers (*queue.Queue).
@@ -40,6 +42,8 @@ type Service interface {
 	UpdateAnswerText(ctx context.Context, id uuid.UUID, text string) (*answer, error)
 	RegenerateAnswer(ctx context.Context, id uuid.UUID) (*answer, error)
 	ApproveAnswer(ctx context.Context, id uuid.UUID, override bool) (*answer, error)
+	ListMatches(ctx context.Context, projectID uuid.UUID) ([]match, error)
+	ReuseAnswer(ctx context.Context, id, sourceID uuid.UUID) (*answer, error)
 	FillProject(ctx context.Context, projectID uuid.UUID) (int, error)
 	ExtractQuestions(ctx context.Context, workspaceID, projectID, documentID uuid.UUID) error
 	DeleteAnswer(ctx context.Context, id uuid.UUID) error
@@ -196,7 +200,7 @@ func (s *service) ApproveAnswer(ctx context.Context, id uuid.UUID, override bool
 		return nil, fmt.Errorf("%w: %s", ErrChecksFailed, strings.Join(failed, "; "))
 	}
 
-	updated, err := s.repo.UpdateStatus(ctx, id, "approved")
+	updated, err := s.repo.Approve(ctx, id)
 	if err != nil {
 		return nil, mapDBError(err)
 	}

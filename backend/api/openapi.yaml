@@ -366,6 +366,32 @@ paths:
         "422":
           description: A blocking quality check fails; the message lists them
           content: { text/plain: { schema: { type: string } } }
+  /answers/{id}/reuse:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    post:
+      tags: [Answers]
+      summary: Reuse an approved answer for this question
+      description: |
+        Copies the text and citations of an approved answer from the same
+        workspace (see `/projects/{projectID}/answers/matches`), replacing any
+        current draft. The result has status `done`: the quality checks run
+        again and it still needs approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_answer_id]
+              properties:
+                source_answer_id: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/Answer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The source is not an approved answer this question may use, or a draft is in progress
+          content: { text/plain: { schema: { type: string } } }
   /workspaces/{workspaceID}/answers:
     parameters: [{ $ref: "#/components/parameters/workspaceID" }]
     get:
@@ -380,6 +406,22 @@ paths:
       summary: List a project's questions in RFP order, with citations
       responses:
         "200": { $ref: "#/components/responses/Answers" }
+  /projects/{projectID}/answers/matches:
+    parameters: [{ $ref: "#/components/parameters/projectID" }]
+    get:
+      tags: [Answers]
+      summary: Find approved answers to similar questions
+      description: |
+        For each question in the project that isn't approved yet, up to three
+        approved answers from the same workspace whose question means nearly
+        the same, closest first. Answers that cite another project's own files
+        are left out.
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Match" } }
   /projects/{projectID}/answers/fill:
     parameters: [{ $ref: "#/components/parameters/projectID" }]
     post:
@@ -661,6 +703,17 @@ components:
               severity: { type: string, enum: [blocker, warning] }
               detail: { type: string }
         checks_current: { type: boolean, description: "Whether `checks` were run on the current answer_text" }
+    Match:
+      type: object
+      properties:
+        answer_id: { type: string, format: uuid, description: The open question this match is for }
+        source_answer_id: { type: string, format: uuid }
+        question: { type: string }
+        answer_text: { type: string }
+        project_name: { type: string }
+        similarity: { type: number, description: "Cosine similarity of the two questions, up to 1" }
+        approved_at: { type: string, format: date-time, description: Absent if approved before the library existed }
+        sources_changed: { type: boolean, description: A cited passage was edited or deleted since approval }
     Conversation:
       type: object
       properties:

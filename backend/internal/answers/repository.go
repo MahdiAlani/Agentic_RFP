@@ -22,6 +22,9 @@ type Repository interface {
 	Create(ctx context.Context, a *answer) (*answer, error)
 	UpdateText(ctx context.Context, id uuid.UUID, text string) (*answer, error)
 	UpdateStatus(ctx context.Context, id uuid.UUID, status string) (*answer, error)
+	Approve(ctx context.Context, id uuid.UUID) (*answer, error)
+	Matches(ctx context.Context, projectID uuid.UUID, minSimilarity float64) ([]match, error)
+	Reuse(ctx context.Context, id, sourceID uuid.UUID) (*answer, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	CitationsByAnswer(ctx context.Context, answerID uuid.UUID) ([]citation, error)
 	CitationsByProject(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID][]citation, error)
