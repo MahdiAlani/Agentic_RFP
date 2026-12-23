@@ -56,6 +56,11 @@ that one until every figure traces back to a source.
   sources, a figure no source contains, placeholder text...). A reviewer can
   approve anyway after an explicit confirmation; an AI agent can't. Editing an
   approved answer sends it back for review.
+- **Reuses approved answers.** RFPs ask the same things again and again. When a
+  question means nearly the same as one already approved in the workspace, the
+  editor offers that answer with its sources, and warns if a cited passage was
+  changed or deleted since. A person picks it, and it goes through the checks
+  and approval again.
 - **Private per user.** Every workspace belongs to the user who created it, and
   one guard checks ownership on every route, so another user's data answers 404.
 - **Exports to Word**, with each answer's sources and anything still awaiting approval marked.
@@ -117,6 +122,15 @@ flowchart LR
   workspace plus the asking project. RFP documents are excluded: their chunks
   match their own questions almost perfectly and would crowd out the
   documentation that actually answers them.
+
+- **The answer library** is the workspace's approved answers, matched to new
+  questions by comparing question embeddings (cosine similarity of at least
+  0.6). It suggests rather than acting as a semantic cache, because similar
+  questions can need different answers: "Do you support SSO?" is not "Do you
+  support SSO for contractors?". Approval stores a hash of each cited passage,
+  so an outdated answer is flagged. An answer drawn from one project's own
+  files is never offered to another project. Deleting a project removes its
+  answers from the library.
 
 ## Quality: checks and eval
 
