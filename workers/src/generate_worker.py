@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 from src import citations, quality
 from src.config import MAX_HISTORY_MESSAGES
 from src.db import get_connection
+from src.library import embed_questions
 from src.llm import chat
 from src.retrieval import format_context, search
 
@@ -161,6 +162,10 @@ def _answer(fields: dict) -> None:
             return
         project_id = row[0]
 
+        # Extracted questions already have an embedding; this covers ones added
+        # by hand. Before drafting, so suggestions are ready with the draft.
+        embed_questions(workspace_id)
+
         chunks = search(workspace_id, question, project_id=project_id)
         messages = [
             {"role": "system", "content": _system_prompt(chunks, CITATION_RULES)},
@@ -170,10 +175,18 @@ def _answer(fields: dict) -> None:
 
         with get_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE answers SET answer_text = %s, status = 'done' WHERE id = %s",
+                # Only while it is still waiting for a draft: if someone wrote
+                # or reused an answer in the meantime, theirs stands.
+                saved = cur.execute(
+                    """
+                    UPDATE answers SET answer_text = %s, status = 'done'
+                    WHERE id = %s AND status = 'pending' RETURNING id
+                    """,
                     (text, answer_id),
-                )
+                ).fetchone()
+                if saved is None:
+                    log.info("answer %s was edited or deleted meanwhile, dropping the draft", answer_id)
+                    return
                 # Replace, not append: a regenerated answer cites new passages.
                 cur.execute("DELETE FROM answer_citations WHERE answer_id = %s", (answer_id,))
                 # position is the [n] marker number used in the answer text.
@@ -195,7 +208,8 @@ def _answer(fields: dict) -> None:
         log.exception("failed to generate answer %s", answer_id)
         with get_connection() as conn:
             conn.execute(
-                "UPDATE answers SET status = 'failed' WHERE id = %s", (answer_id,)
+                "UPDATE answers SET status = 'failed' WHERE id = %s AND status = 'pending'",
+                (answer_id,),
             )
         return
 

@@ -9,6 +9,10 @@ CHUNKS = [
 ]
 
 
+# An answer waiting for its draft: the project lookup and the save both find it.
+PENDING = {"SELECT project_id FROM answers": [("proj-1",)], "SET answer_text": [("ans-1",)]}
+
+
 @pytest.fixture
 def model(monkeypatch):
     """Stub retrieval and the chat model; records what they were called with."""
@@ -23,6 +27,7 @@ def model(monkeypatch):
         return "Grounded reply."
 
     monkeypatch.setattr(generate_worker, "search", fake_search)
+    monkeypatch.setattr(generate_worker, "embed_questions", lambda workspace_id: None)
     monkeypatch.setattr(generate_worker, "chat", fake_chat)
     return calls
 
@@ -31,7 +36,7 @@ class TestAnswer:
     JOB = {"kind": "answer", "answer_id": "ans-1", "workspace_id": "ws-1", "question": "How is data encrypted?"}
 
     def test_stores_only_cited_passages_numbered_like_the_text(self, model, monkeypatch, fake_conn, use_conn):
-        conn = use_conn(generate_worker, fake_conn({"FROM answers": [("proj-1",)]}))
+        conn = use_conn(generate_worker, fake_conn(PENDING))
         monkeypatch.setattr(generate_worker, "chat", lambda m: model["chat"].append(m) or "TLS 1.3 [2]. AES [2].")
         handle_generate(self.JOB)
 
@@ -46,18 +51,18 @@ class TestAnswer:
         assert rows == [("ans-1", "doc-b", "4", 1)]
 
     def test_regenerating_replaces_old_citations(self, model, fake_conn, use_conn):
-        conn = use_conn(generate_worker, fake_conn({"FROM answers": [("proj-1",)]}))
+        conn = use_conn(generate_worker, fake_conn(PENDING))
         handle_generate(self.JOB)
         assert conn.statements("DELETE FROM answer_citations") == [("ans-1",)]
 
     def test_uncited_answer_stores_no_citations(self, model, fake_conn, use_conn):
-        conn = use_conn(generate_worker, fake_conn({"FROM answers": [("proj-1",)]}))
+        conn = use_conn(generate_worker, fake_conn(PENDING))
         handle_generate(self.JOB)  # stub reply "Grounded reply." has no markers
         (_, rows), = conn.batches
         assert rows == []
 
     def test_kind_defaults_to_answer(self, model, fake_conn, use_conn):
-        conn = use_conn(generate_worker, fake_conn({"FROM answers": [("proj-1",)]}))
+        conn = use_conn(generate_worker, fake_conn(PENDING))
         handle_generate({k: v for k, v in self.JOB.items() if k != "kind"})
         assert conn.statements("SET answer_text")
 
@@ -66,8 +71,16 @@ class TestAnswer:
         handle_generate(self.JOB)
         assert model["chat"] == []
 
+    def test_draft_never_overwrites_an_edit_made_meanwhile(self, model, fake_conn, use_conn):
+        # The save matches no row: the answer is no longer pending.
+        conn = use_conn(generate_worker, fake_conn({"SELECT project_id FROM answers": [("proj-1",)]}))
+        handle_generate(self.JOB)
+        (sql,) = [s for s, _ in conn.executed if "SET answer_text" in s]
+        assert "status = 'pending'" in sql
+        assert conn.statements("DELETE FROM answer_citations") == [] and conn.batches == []
+
     def test_model_failure_marks_answer_failed(self, model, monkeypatch, fake_conn, use_conn):
-        conn = use_conn(generate_worker, fake_conn({"FROM answers": [("proj-1",)]}))
+        conn = use_conn(generate_worker, fake_conn(PENDING))
         monkeypatch.setattr(generate_worker, "chat", lambda m: (_ for _ in ()).throw(RuntimeError("429")))
         handle_generate(self.JOB)
         assert conn.statements("status = 'failed'") == [("ans-1",)]
@@ -156,7 +169,7 @@ class TestChecks:
 
     def test_drafting_stores_checks(self, model, fake_conn, use_conn):
         conn = use_conn(generate_worker, fake_conn({
-            "SELECT project_id FROM answers": [("proj-1",)],
+            **PENDING,
             "SELECT question, answer_text": [("Q?", "Grounded reply.")],
         }))
         handle_generate(TestAnswer.JOB)
