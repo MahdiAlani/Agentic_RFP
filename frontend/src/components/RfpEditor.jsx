@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   listProjectAnswers,
+  listAnswerMatches,
   listProjectDocuments,
   createAnswer,
   updateAnswer,
   regenerateAnswer,
   approveAnswer,
+  reuseAnswer,
   deleteAnswer,
   fillProjectAnswers,
   extractQuestions,
@@ -20,6 +22,7 @@ import { TrashIcon, PlusIcon } from './icons.jsx'
 // and the citations that grounded it.
 export default function RfpEditor({ project }) {
   const [answers, setAnswers] = useState([])
+  const [matches, setMatches] = useState([])
   const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -28,8 +31,13 @@ export default function RfpEditor({ project }) {
   const [adding, setAdding] = useState(false)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [pendingOverride, setPendingOverride] = useState(null)
+  const [pendingReuse, setPendingReuse] = useState(null)
 
   function loadAnswers() {
+    // Suggestions only: the editor works without them.
+    listAnswerMatches(project.id)
+      .then((ms) => setMatches(ms || []))
+      .catch(() => {})
     return listProjectAnswers(project.id)
       .then((as) => setAnswers(as || []))
       .catch((err) => setError(err.message))
@@ -126,6 +134,17 @@ export default function RfpEditor({ project }) {
     }
   }
 
+  // Reloads rather than swapping the row: the citations change too.
+  async function handleReuse(id, match) {
+    setError('')
+    try {
+      await reuseAnswer(id, match.source_answer_id)
+      await loadAnswers()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   async function handleDelete() {
     setError('')
     try {
@@ -214,12 +233,16 @@ export default function RfpEditor({ project }) {
             <QuestionRow
               key={a.id}
               answer={a}
+              matches={a.status === 'approved' ? [] : matches.filter((m) => m.answer_id === a.id)}
               onSave={(text) => updateRow(() => updateAnswer(a.id, text))}
               onRegenerate={() => updateRow(() => regenerateAnswer(a.id))}
               onApprove={() =>
                 failingBlockers(a).length
                   ? setPendingOverride(a)
                   : updateRow(() => approveAnswer(a.id))
+              }
+              onReuse={(m) =>
+                a.answer_text ? setPendingReuse({ id: a.id, match: m }) : handleReuse(a.id, m)
               }
               onDelete={() => setPendingDelete(a)}
             />
@@ -265,6 +288,19 @@ export default function RfpEditor({ project }) {
         }}
         onCancel={() => setPendingOverride(null)}
       />
+
+      <ConfirmDialog
+        open={Boolean(pendingReuse)}
+        title="Replace the current answer?"
+        message="The approved answer and its sources will replace the text here. You can still edit it before approving."
+        confirmLabel="Replace"
+        onConfirm={() => {
+          const { id, match } = pendingReuse
+          setPendingReuse(null)
+          handleReuse(id, match)
+        }}
+        onCancel={() => setPendingReuse(null)}
+      />
     </section>
   )
 }
@@ -290,7 +326,7 @@ function statusOf(answer) {
 const STATUS_LABELS = { 'needs-input': 'needs input' }
 
 // One question: the prompt, an editable answer, citations and per-row actions.
-function QuestionRow({ answer, onSave, onRegenerate, onApprove, onDelete }) {
+function QuestionRow({ answer, matches, onSave, onRegenerate, onApprove, onReuse, onDelete }) {
   const [draft, setDraft] = useState(answer.answer_text || '')
   const [dirty, setDirty] = useState(false)
   const [showSources, setShowSources] = useState(false)
@@ -379,6 +415,31 @@ function QuestionRow({ answer, onSave, onRegenerate, onApprove, onDelete }) {
             <li key={c.name}>{c.detail || c.name.replaceAll('_', ' ')}</li>
           ))}
         </ul>
+      )}
+
+      {!pending && !dirty && matches.length > 0 && (
+        <div className="qa-matches">
+          {matches.map((m) => (
+            <details key={m.source_answer_id}>
+              <summary>
+                Answered before{m.project_name && ` in ${m.project_name}`}
+                <span className="muted"> · {Math.round(m.similarity * 100)}% similar question</span>
+                {m.sources_changed && <span className="badge needs-input">sources changed</span>}
+              </summary>
+              <p className="qa-match-question">{m.question}</p>
+              <p className="qa-match-answer">{m.answer_text}</p>
+              {m.sources_changed && (
+                <p className="qa-match-warning">
+                  A document this answer cites was changed or deleted after it was approved. Check it
+                  is still true.
+                </p>
+              )}
+              <button className="link" onClick={() => onReuse(m)}>
+                Use this answer
+              </button>
+            </details>
+          ))}
+        </div>
       )}
 
       {showSources && (

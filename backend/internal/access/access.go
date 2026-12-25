@@ -66,9 +66,10 @@ const maxBody = 1 << 20
 
 // bodyFields are the JSON body fields that name a resource the caller must own.
 var bodyFields = map[string]Kind{
-	"workspace_id": Workspace,
-	"project_id":   Project,
-	"document_id":  Document,
+	"workspace_id":     Workspace,
+	"project_id":       Project,
+	"document_id":      Document,
+	"source_answer_id": Answer,
 }
 
 type target struct {

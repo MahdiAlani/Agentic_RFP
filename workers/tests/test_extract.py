@@ -37,6 +37,7 @@ def doc_conn(fake_conn, use_conn):
 @pytest.fixture
 def stub_io(monkeypatch):
     monkeypatch.setattr(extract_worker, "get_object_bytes", lambda key: b"1. What? 2. Why?")
+    monkeypatch.setattr(extract_worker, "embed_questions", lambda workspace_id: None)
 
     def stub_chat(reply):
         monkeypatch.setattr(extract_worker, "chat", lambda messages, temperature: reply)

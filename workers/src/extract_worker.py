@@ -16,6 +16,7 @@ import logging
 
 from src.config import EXTRACT_MAX_CHARS
 from src.db import get_connection
+from src.library import embed_questions
 from src.llm import chat
 from src.storage import get_object_bytes
 from src.text import extract_text
@@ -91,6 +92,9 @@ def handle_extract(fields: dict) -> None:
                         for i, q in enumerate(questions)
                     ],
                 )
+
+        # So answers approved for earlier RFPs can be suggested right away.
+        embed_questions(workspace_id)
 
     except Exception:
         log.exception("failed to extract questions from document %s", document_id)

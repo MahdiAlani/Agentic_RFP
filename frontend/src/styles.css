@@ -837,6 +837,48 @@ body {
   line-height: 1.5;
 }
 
+/* Approved answers to similar questions, offered for reuse. */
+.qa-matches {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.qa-matches details {
+  border-left: 2px solid var(--success);
+  padding: 0.4rem 0.75rem;
+  background: rgba(47, 109, 74, 0.07);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.qa-matches summary {
+  cursor: pointer;
+}
+
+.qa-matches .badge {
+  margin-left: 0.5rem;
+}
+
+.qa-matches p {
+  margin: 0.4rem 0;
+}
+
+.qa-match-question {
+  font-weight: 600;
+}
+
+.qa-match-answer {
+  max-height: 12rem;
+  overflow-y: auto;
+  white-space: pre-line;
+}
+
+.qa-match-warning {
+  color: #6f561a;
+}
+
 /* Cited passages, numbered to match the [n] markers in the answer. */
 .qa-sources {
   list-style: none;

@@ -24,6 +24,10 @@ func (f *fakeRepo) UpdateStatus(_ context.Context, id uuid.UUID, status string) 
 	return &answer{ID: id, Status: status}, nil
 }
 
+func (f *fakeRepo) Approve(ctx context.Context, id uuid.UUID) (*answer, error) {
+	return f.UpdateStatus(ctx, id, "approved")
+}
+
 func (f *fakeRepo) GetByProjectID(context.Context, uuid.UUID) ([]*answer, error) {
 	return f.answers, nil
 }

@@ -206,6 +206,16 @@ export function approveAnswer(id, { override = false } = {}) {
   return request('POST', `/answers/${id}/approve`, override ? { override: true } : undefined)
 }
 
+// Approved answers to similar questions, for each open question in a project.
+export function listAnswerMatches(projectID) {
+  return request('GET', `/projects/${projectID}/answers/matches`)
+}
+
+// Copy an approved answer (text and citations) onto this question, for review.
+export function reuseAnswer(id, sourceAnswerID) {
+  return request('POST', `/answers/${id}/reuse`, { source_answer_id: sourceAnswerID })
+}
+
 export function deleteAnswer(id) {
   return request('DELETE', `/answers/${id}`)
 }
